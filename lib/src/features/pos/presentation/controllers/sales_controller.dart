@@ -11,10 +11,20 @@ class SalesNotifier extends StateNotifier<List<Sale>> {
 
   SalesNotifier(this.ref) : super(LocalStorageService.loadSales());
 
-  Sale? completeSale({
+  Map<String, int> _collectStockChanges(List<Sale> sales, {required int sign}) {
+    final changes = <String, int>{};
+    for (final sale in sales) {
+      for (final item in sale.items) {
+        changes[item.product.id] = (changes[item.product.id] ?? 0) + sign * item.quantity;
+      }
+    }
+    return changes;
+  }
+
+  Future<Sale?> completeSale({
     required PaymentMethod paymentMethod,
     required double amountPaid,
-  }) {
+  }) async {
     final cartState = ref.read(cartProvider);
     if (cartState.items.isEmpty) return null;
 
@@ -35,56 +45,68 @@ class SalesNotifier extends StateNotifier<List<Sale>> {
       notes: cartState.orderNotes,
     );
 
-    // Deduct stock for each item
     final productsNotifier = ref.read(productsProvider.notifier);
-    for (final item in cartState.items) {
-      productsNotifier.adjustStock(item.product.id, -item.quantity);
+    final stockChanges = _collectStockChanges([newSale], sign: -1);
+    final stockSaved = await productsNotifier.adjustStockBatch(stockChanges);
+    if (!stockSaved) {
+      return null;
     }
 
-    // Add sale to history and persist
+    final prevSales = state;
     state = [newSale, ...state];
-    LocalStorageService.saveSales(state);
+    final saleSaved = await LocalStorageService.saveSales(state);
+    if (!saleSaved) {
+      state = prevSales;
+      await productsNotifier.adjustStockBatch(_collectStockChanges([newSale], sign: 1));
+      return null;
+    }
 
-    // Clear shopping cart
     ref.read(cartProvider.notifier).clearCart();
-
     return newSale;
   }
 
   /// Elimina una venta/ticket por su ID.
   /// Si [restoreStock] es true (por defecto), reincorpora el stock de los productos vendidos al inventario.
-  bool deleteSale(String saleId, {bool restoreStock = true}) {
+  Future<bool> deleteSale(String saleId, {bool restoreStock = true}) async {
     final saleIndex = state.indexWhere((s) => s.id == saleId);
     if (saleIndex == -1) return false;
 
     final sale = state[saleIndex];
-
-    if (restoreStock) {
-      final productsNotifier = ref.read(productsProvider.notifier);
-      for (final item in sale.items) {
-        productsNotifier.adjustStock(item.product.id, item.quantity);
-      }
+    final prevSales = state;
+    state = state.where((s) => s.id != saleId).toList();
+    final saved = await LocalStorageService.saveSales(state);
+    if (!saved) {
+      state = prevSales;
+      return false;
     }
 
-    state = state.where((s) => s.id != saleId).toList();
-    LocalStorageService.saveSales(state);
+    if (restoreStock) {
+      await ref
+          .read(productsProvider.notifier)
+          .adjustStockBatch(_collectStockChanges([sale], sign: 1));
+    }
+
     return true;
   }
 
   /// Elimina todas las ventas/tickets del historial.
   /// Si [restoreStock] es true, reincorpora el stock de todos los productos de las ventas eliminadas.
-  void clearAllSales({bool restoreStock = false}) {
-    if (restoreStock) {
-      final productsNotifier = ref.read(productsProvider.notifier);
-      for (final sale in state) {
-        for (final item in sale.items) {
-          productsNotifier.adjustStock(item.product.id, item.quantity);
-        }
-      }
+  Future<bool> clearAllSales({bool restoreStock = false}) async {
+    final prevSales = state;
+    state = [];
+    final saved = await LocalStorageService.saveSales(state);
+    if (!saved) {
+      state = prevSales;
+      return false;
     }
 
-    state = [];
-    LocalStorageService.saveSales(state);
+    if (restoreStock && prevSales.isNotEmpty) {
+      await ref
+          .read(productsProvider.notifier)
+          .adjustStockBatch(_collectStockChanges(prevSales, sign: 1));
+    }
+
+    return true;
   }
 }
 

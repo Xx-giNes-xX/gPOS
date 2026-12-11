@@ -45,12 +45,17 @@ class InventoryScreen extends ConsumerWidget {
               backgroundColor: AppColors.error,
               foregroundColor: Colors.white,
             ),
-            onPressed: () {
-              ref.read(productsProvider.notifier).deleteProduct(product.id);
-              Navigator.pop(dialogCtx);
-              ScaffoldMessenger.of(context).showSnackBar(
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final ok = await ref.read(productsProvider.notifier).deleteProduct(product.id);
+              if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+              messenger.showSnackBar(
                 SnackBar(
-                  content: Text('Producto "${product.name}" eliminado correctamente'),
+                  content: Text(
+                    ok
+                        ? 'Producto "${product.name}" eliminado correctamente'
+                        : 'Error al guardar cambios en el almacenamiento local',
+                  ),
                   backgroundColor: AppColors.error,
                 ),
               );
@@ -285,7 +290,19 @@ class InventoryScreen extends ConsumerWidget {
                                           icon: const Icon(Icons.remove, size: 16),
                                           tooltip: 'Restar 1 unidad',
                                           onPressed: product.stock > 0
-                                              ? () => ref.read(productsProvider.notifier).adjustStock(product.id, -1)
+                                              ? () async {
+                                                  final ok = await ref
+                                                      .read(productsProvider.notifier)
+                                                      .adjustStock(product.id, -1);
+                                                  if (!ok && context.mounted) {
+                                                    ScaffoldMessenger.of(context).showSnackBar(
+                                                      const SnackBar(
+                                                        content: Text('Error al guardar el stock en el almacenamiento'),
+                                                        backgroundColor: AppColors.error,
+                                                      ),
+                                                    );
+                                                  }
+                                                }
                                               : null,
                                         ),
                                         Padding(
@@ -304,7 +321,19 @@ class InventoryScreen extends ConsumerWidget {
                                           constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                                           icon: const Icon(Icons.add, size: 16),
                                           tooltip: 'Añadir 1 unidad',
-                                          onPressed: () => ref.read(productsProvider.notifier).adjustStock(product.id, 1),
+                                          onPressed: () async {
+                                            final ok = await ref
+                                                .read(productsProvider.notifier)
+                                                .adjustStock(product.id, 1);
+                                            if (!ok && context.mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text('Error al guardar el stock en el almacenamiento'),
+                                                  backgroundColor: AppColors.error,
+                                                ),
+                                              );
+                                            }
+                                          },
                                         ),
                                       ],
                                     ),
@@ -511,8 +540,10 @@ class InventoryScreen extends ConsumerWidget {
                           );
 
                           if (created != null && created.isNotEmpty) {
-                            ref.read(categoriesProvider.notifier).addCategory(created);
-                            setModalState(() => selectedCategory = created);
+                            await ref.read(categoriesProvider.notifier).addCategory(created);
+                            if (modalContext.mounted) {
+                              setModalState(() => selectedCategory = created);
+                            }
                           }
                         },
                       ),
@@ -568,15 +599,17 @@ class InventoryScreen extends ConsumerWidget {
                       foregroundColor: Colors.white,
                       minimumSize: const Size.fromHeight(46),
                     ),
-                    onPressed: () {
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
                       final price = double.tryParse(priceController.text.replaceAll(',', '.')) ?? 0.0;
                       final cost = double.tryParse(costController.text.replaceAll(',', '.')) ?? 0.0;
                       final stock = int.tryParse(stockController.text) ?? 0;
 
                       if (selectedCategory.isNotEmpty) {
-                        ref.read(categoriesProvider.notifier).addCategory(selectedCategory);
+                        await ref.read(categoriesProvider.notifier).addCategory(selectedCategory);
                       }
 
+                      final bool saved;
                       if (product == null) {
                         final newProd = Product(
                           id: const Uuid().v4(),
@@ -588,7 +621,7 @@ class InventoryScreen extends ConsumerWidget {
                           isCustomizable: isCustomizable,
                           category: selectedCategory,
                         );
-                        ref.read(productsProvider.notifier).addProduct(newProd);
+                        saved = await ref.read(productsProvider.notifier).addProduct(newProd);
                       } else {
                         final updated = product.copyWith(
                           name: nameController.text.trim(),
@@ -596,12 +629,24 @@ class InventoryScreen extends ConsumerWidget {
                           cost: cost,
                           stock: stock,
                           imageUrl: imageUrl,
+                          clearImage: imageUrl == null,
                           isCustomizable: isCustomizable,
                           category: selectedCategory,
                         );
-                        ref.read(productsProvider.notifier).updateProduct(updated);
+                        saved = await ref.read(productsProvider.notifier).updateProduct(updated);
                       }
-                      Navigator.pop(modalContext);
+                      if (!saved) {
+                        messenger.showSnackBar(
+                          const SnackBar(
+                            content: Text('No se pudo guardar en el almacenamiento local (posible falta de espacio).'),
+                            backgroundColor: AppColors.error,
+                          ),
+                        );
+                        return;
+                      }
+                      if (modalContext.mounted) {
+                        Navigator.pop(modalContext);
+                      }
                     },
                     child: Text(product == null ? 'Crear Producto' : 'Guardar Cambios'),
                   ),

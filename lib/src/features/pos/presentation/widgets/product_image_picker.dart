@@ -22,9 +22,9 @@ class ProductImagePicker extends StatelessWidget {
       final picker = ImagePicker();
       final pickedFile = await picker.pickImage(
         source: source,
-        maxWidth: 800,
-        maxHeight: 800,
-        imageQuality: 80,
+        maxWidth: 320,
+        maxHeight: 320,
+        imageQuality: 60,
       );
       if (pickedFile != null) {
         final bytes = await pickedFile.readAsBytes();

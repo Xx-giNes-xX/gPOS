@@ -95,14 +95,15 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
     );
 
     if (created != null && created.isNotEmpty) {
-      ref.read(categoriesProvider.notifier).addCategory(created);
+      await ref.read(categoriesProvider.notifier).addCategory(created);
+      if (!mounted) return;
       setState(() {
         _selectedCategory = created;
       });
     }
   }
 
-  void _saveProduct() {
+  Future<void> _saveProduct() async {
     if (!_formKey.currentState!.validate()) return;
 
     final name = _nameController.text.trim();
@@ -120,8 +121,22 @@ class _AddProductDialogState extends ConsumerState<AddProductDialog> {
       category: _selectedCategory,
     );
 
-    ref.read(categoriesProvider.notifier).addCategory(_selectedCategory);
-    ref.read(productsProvider.notifier).addProduct(newProduct);
+    if (_selectedCategory.isNotEmpty) {
+      await ref.read(categoriesProvider.notifier).addCategory(_selectedCategory);
+    }
+    final saved = await ref.read(productsProvider.notifier).addProduct(newProduct);
+
+    if (!mounted) return;
+    if (!saved) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No se pudo guardar el producto en el almacenamiento local.'),
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     Navigator.of(context).pop();
 

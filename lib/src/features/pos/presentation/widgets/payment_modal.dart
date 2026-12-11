@@ -38,6 +38,27 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
     });
   }
 
+  Future<void> _completePayment(double amountPaid) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final sale = await ref.read(salesProvider.notifier).completeSale(
+          paymentMethod: PaymentMethod.cash,
+          amountPaid: amountPaid,
+        );
+    if (!mounted) return;
+    if (sale != null) {
+      setState(() {
+        _completedSale = sale;
+      });
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Error al guardar la venta en el almacenamiento local.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cart = ref.watch(cartProvider);
@@ -205,17 +226,7 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
                               backgroundColor: AppColors.primary,
                               foregroundColor: Colors.white,
                             ),
-                            onPressed: () {
-                              final sale = ref.read(salesProvider.notifier).completeSale(
-                                    paymentMethod: PaymentMethod.cash,
-                                    amountPaid: amountPaid,
-                                  );
-                              if (sale != null) {
-                                setState(() {
-                                  _completedSale = sale;
-                                });
-                              }
-                            },
+                            onPressed: () => _completePayment(amountPaid),
                             child: Text(
                               'COMPLETAR COBRO (${Formatters.currency(total)})',
                               style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
@@ -322,17 +333,7 @@ class _PaymentModalState extends ConsumerState<PaymentModal> {
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () {
-                    final sale = ref.read(salesProvider.notifier).completeSale(
-                          paymentMethod: PaymentMethod.cash,
-                          amountPaid: amountPaid,
-                        );
-                    if (sale != null) {
-                      setState(() {
-                        _completedSale = sale;
-                      });
-                    }
-                  },
+                  onPressed: () => _completePayment(amountPaid),
                   child: Text(
                     'COMPLETAR COBRO (${Formatters.currency(total)})',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),

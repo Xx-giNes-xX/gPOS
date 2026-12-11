@@ -80,18 +80,21 @@ class SalesHistoryScreen extends ConsumerWidget {
                 backgroundColor: AppColors.error,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () {
-                ref.read(salesProvider.notifier).deleteSale(
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final deleted = await ref.read(salesProvider.notifier).deleteSale(
                       sale.id,
                       restoreStock: restoreStock,
                     );
-                Navigator.pop(dialogCtx);
-                ScaffoldMessenger.of(context).showSnackBar(
+                if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                messenger.showSnackBar(
                   SnackBar(
                     content: Text(
-                      restoreStock
-                          ? 'Ticket ${sale.id} eliminado y stock restaurado'
-                          : 'Ticket ${sale.id} eliminado',
+                      !deleted
+                          ? 'Error al actualizar el almacenamiento local'
+                          : restoreStock
+                              ? 'Ticket ${sale.id} eliminado y stock restaurado'
+                              : 'Ticket ${sale.id} eliminado',
                     ),
                     backgroundColor: AppColors.error,
                   ),
@@ -177,17 +180,20 @@ class SalesHistoryScreen extends ConsumerWidget {
                 backgroundColor: AppColors.error,
                 foregroundColor: Colors.white,
               ),
-              onPressed: () {
-                ref.read(salesProvider.notifier).clearAllSales(
+              onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                final cleared = await ref.read(salesProvider.notifier).clearAllSales(
                       restoreStock: restoreStock,
                     );
-                Navigator.pop(dialogCtx);
-                ScaffoldMessenger.of(context).showSnackBar(
+                if (dialogCtx.mounted) Navigator.pop(dialogCtx);
+                messenger.showSnackBar(
                   SnackBar(
                     content: Text(
-                      restoreStock
-                          ? 'Historial vaciado y stock reincorporado'
-                          : 'Historial de ventas vaciado con éxito',
+                      !cleared
+                          ? 'Error al vaciar el historial en el almacenamiento local'
+                          : restoreStock
+                              ? 'Historial vaciado y stock reincorporado'
+                              : 'Historial de ventas vaciado con éxito',
                     ),
                     backgroundColor: AppColors.error,
                   ),

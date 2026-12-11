@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:gpos/src/core/storage/local_storage_service.dart';
+import 'package:gpos/src/features/pos/domain/models/cart_item.dart';
 import 'package:gpos/src/features/pos/domain/models/product.dart';
 import 'package:gpos/src/features/pos/domain/models/sale.dart';
 import 'package:gpos/src/features/pos/presentation/controllers/cart_controller.dart';
@@ -14,7 +16,7 @@ void main() {
     await LocalStorageService.init();
   });
 
-  test('Completing a sale decrements the product stock correctly', () {
+  test('Completing a sale decrements the product stock correctly', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -26,7 +28,7 @@ void main() {
     );
 
     // Add product to catalog
-    container.read(productsProvider.notifier).addProduct(testProduct);
+    await container.read(productsProvider.notifier).addProduct(testProduct);
 
     // Verify initial stock
     var products = container.read(productsProvider);
@@ -37,7 +39,7 @@ void main() {
     expect(container.read(cartProvider).totalItemsCount, 3);
 
     // Complete sale (pasar por caja)
-    final sale = container.read(salesProvider.notifier).completeSale(
+    final sale = await container.read(salesProvider.notifier).completeSale(
       paymentMethod: PaymentMethod.cash,
       amountPaid: 10.0,
     );
@@ -95,7 +97,7 @@ void main() {
     expect(container.read(cartProvider).totalItemsCount, 3);
   });
 
-  test('Products persist across restarts / new notifier instances', () {
+  test('Products persist across restarts / new notifier instances', () async {
     // 1. Initial app session: Add a product and update stock
     final session1 = ProviderContainer();
     const product = Product(
@@ -104,8 +106,8 @@ void main() {
       price: 15.0,
       stock: 25,
     );
-    session1.read(productsProvider.notifier).addProduct(product);
-    session1.read(productsProvider.notifier).adjustStock('persist-p1', -5);
+    await session1.read(productsProvider.notifier).addProduct(product);
+    await session1.read(productsProvider.notifier).adjustStock('persist-p1', -5);
     session1.dispose();
 
     // 2. Simulated app restart: New session loads from storage
@@ -120,7 +122,7 @@ void main() {
     expect(reloadedProducts.first.stock, 20); // 25 - 5
   });
 
-  test('Deleting a sale ticket removes it and restores product stock when restoreStock is true', () {
+  test('Deleting a sale ticket removes it and restores product stock when restoreStock is true', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -131,10 +133,10 @@ void main() {
       stock: 10,
     );
 
-    container.read(productsProvider.notifier).addProduct(testProduct);
+    await container.read(productsProvider.notifier).addProduct(testProduct);
     container.read(cartProvider.notifier).addItem(testProduct, quantity: 4);
 
-    final sale = container.read(salesProvider.notifier).completeSale(
+    final sale = await container.read(salesProvider.notifier).completeSale(
       paymentMethod: PaymentMethod.cash,
       amountPaid: 8.0,
     );
@@ -143,7 +145,7 @@ void main() {
     expect(container.read(salesProvider).length, 1);
 
     // Delete the sale with restoreStock: true
-    final deleted = container.read(salesProvider.notifier).deleteSale(sale!.id, restoreStock: true);
+    final deleted = await container.read(salesProvider.notifier).deleteSale(sale!.id, restoreStock: true);
     expect(deleted, isTrue);
     expect(container.read(salesProvider), isEmpty);
 
@@ -151,7 +153,7 @@ void main() {
     expect(container.read(productsProvider).firstWhere((p) => p.id == 'del-p1').stock, 10);
   });
 
-  test('Deleting a sale ticket with restoreStock = false removes sale without restoring stock', () {
+  test('Deleting a sale ticket with restoreStock = false removes sale without restoring stock', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -162,10 +164,10 @@ void main() {
       stock: 8,
     );
 
-    container.read(productsProvider.notifier).addProduct(testProduct);
+    await container.read(productsProvider.notifier).addProduct(testProduct);
     container.read(cartProvider.notifier).addItem(testProduct, quantity: 2);
 
-    final sale = container.read(salesProvider.notifier).completeSale(
+    final sale = await container.read(salesProvider.notifier).completeSale(
       paymentMethod: PaymentMethod.cash,
       amountPaid: 7.0,
     );
@@ -173,7 +175,7 @@ void main() {
     expect(container.read(productsProvider).firstWhere((p) => p.id == 'del-p2').stock, 6);
 
     // Delete without restoring stock
-    final deleted = container.read(salesProvider.notifier).deleteSale(sale!.id, restoreStock: false);
+    final deleted = await container.read(salesProvider.notifier).deleteSale(sale!.id, restoreStock: false);
     expect(deleted, isTrue);
     expect(container.read(salesProvider), isEmpty);
 
@@ -181,7 +183,7 @@ void main() {
     expect(container.read(productsProvider).firstWhere((p) => p.id == 'del-p2').stock, 6);
   });
 
-  test('clearAllSales clears all sales from state and storage', () {
+  test('clearAllSales clears all sales from state and storage', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -192,26 +194,26 @@ void main() {
       stock: 15,
     );
 
-    container.read(productsProvider.notifier).addProduct(testProduct);
+    await container.read(productsProvider.notifier).addProduct(testProduct);
 
     // Sale 1
     container.read(cartProvider.notifier).addItem(testProduct, quantity: 2);
-    container.read(salesProvider.notifier).completeSale(paymentMethod: PaymentMethod.cash, amountPaid: 6.0);
+    await container.read(salesProvider.notifier).completeSale(paymentMethod: PaymentMethod.cash, amountPaid: 6.0);
 
     // Sale 2
     container.read(cartProvider.notifier).addItem(testProduct, quantity: 3);
-    container.read(salesProvider.notifier).completeSale(paymentMethod: PaymentMethod.cash, amountPaid: 9.0);
+    await container.read(salesProvider.notifier).completeSale(paymentMethod: PaymentMethod.cash, amountPaid: 9.0);
 
     expect(container.read(salesProvider).length, 2);
     expect(container.read(productsProvider).firstWhere((p) => p.id == 'clear-p1').stock, 10);
 
     // Clear all with restore stock
-    container.read(salesProvider.notifier).clearAllSales(restoreStock: true);
+    await container.read(salesProvider.notifier).clearAllSales(restoreStock: true);
     expect(container.read(salesProvider), isEmpty);
     expect(container.read(productsProvider).firstWhere((p) => p.id == 'clear-p1').stock, 15);
   });
 
-  test('Categories can be created dynamically and persist', () {
+  test('Categories can be created dynamically and persist', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
@@ -219,13 +221,17 @@ void main() {
     final initialCats = container.read(categoriesProvider);
     expect(initialCats, isEmpty);
 
-    // Add new category
-    container.read(categoriesProvider.notifier).addCategory('Snacks');
-    expect(container.read(categoriesProvider), contains('Snacks'));
+    // Add new category (including names like Bebidas)
+    await container.read(categoriesProvider.notifier).addCategory('Snacks');
+    await container.read(categoriesProvider.notifier).addCategory('Bebidas');
+    expect(container.read(categoriesProvider), containsAll(['Snacks', 'Bebidas']));
 
     // Adding existing category does not duplicate
-    container.read(categoriesProvider.notifier).addCategory('snacks');
+    await container.read(categoriesProvider.notifier).addCategory('snacks');
     expect(container.read(categoriesProvider).where((c) => c.toLowerCase() == 'snacks').length, 1);
+
+    // Reloading from storage preserves user-created categories
+    expect(LocalStorageService.loadCategories(), containsAll(['Snacks', 'Bebidas']));
   });
 
   test('Filtered products correctly filters by category and stock', () {
@@ -272,13 +278,13 @@ void main() {
     expect(container.read(filteredProductsProvider), isEmpty);
   });
 
-  test('Deleting a category removes it, unlinks products, and resets selected category if selected', () {
+  test('Deleting a category removes it, unlinks products, and resets selected category if selected', () async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
 
     // 1. Add categories and products
-    container.read(categoriesProvider.notifier).addCategory('Camisetas');
-    container.read(categoriesProvider.notifier).addCategory('Tazas');
+    await container.read(categoriesProvider.notifier).addCategory('Camisetas');
+    await container.read(categoriesProvider.notifier).addCategory('Tazas');
 
     const p1 = Product(
       id: 'p1',
@@ -294,8 +300,8 @@ void main() {
       stock: 5,
       category: 'Tazas',
     );
-    container.read(productsProvider.notifier).addProduct(p1);
-    container.read(productsProvider.notifier).addProduct(p2);
+    await container.read(productsProvider.notifier).addProduct(p1);
+    await container.read(productsProvider.notifier).addProduct(p2);
 
     expect(container.read(allCategoriesProvider), containsAll(['Camisetas', 'Tazas']));
 
@@ -304,7 +310,7 @@ void main() {
     expect(container.read(selectedCategoryProvider), 'Camisetas');
 
     // Delete 'Camisetas'
-    container.read(categoriesProvider.notifier).deleteCategory('Camisetas');
+    await container.read(categoriesProvider.notifier).deleteCategory('Camisetas');
 
     // 2. Verify 'Camisetas' is no longer in categoriesProvider or allCategoriesProvider
     expect(container.read(categoriesProvider), isNot(contains('Camisetas')));
@@ -321,6 +327,37 @@ void main() {
 
     // 5. Verify selectedCategory was reset to 'Todos'
     expect(container.read(selectedCategoryProvider), 'Todos');
+  });
+
+  test('loadProducts skips corrupted entries without wiping valid products', () async {
+    SharedPreferences.setMockInitialValues({
+      'gpos_saved_products_v1': jsonEncode([
+        {'id': 'ok-1', 'name': 'Café', 'price': 2.0, 'stock': 10.0},
+        {'id': null, 'name': 'Corrupto'},
+      ]),
+    });
+    await LocalStorageService.init();
+
+    final loaded = LocalStorageService.loadProducts();
+    expect(loaded.length, 1);
+    expect(loaded.first.id, 'ok-1');
+    expect(loaded.first.stock, 10);
+  });
+
+  test('Product.copyWith(clearImage: true) clears image and CartItem.toJson strips imageUrl', () {
+    const product = Product(
+      id: 'img-1',
+      name: 'Camiseta',
+      price: 20.0,
+      stock: 5,
+      imageUrl: 'data:image/jpeg;base64,AAAA',
+    );
+
+    final cleared = product.copyWith(clearImage: true);
+    expect(cleared.imageUrl, isNull);
+
+    final itemJson = CartItem(product: product, quantity: 2).toJson();
+    expect((itemJson['product'] as Map<String, dynamic>)['imageUrl'], isNull);
   });
 }
 

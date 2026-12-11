@@ -35,7 +35,8 @@ class CartItem {
   }
 
   Map<String, dynamic> toJson() => {
-        'product': product.toJson(),
+        // Strip Base64 product images from persisted sales to avoid exceeding Web localStorage quota.
+        'product': product.copyWith(clearImage: true).toJson(),
         'quantity': quantity,
         'customPrice': customPrice,
         'customNotes': customNotes,
@@ -44,7 +45,7 @@ class CartItem {
 
   factory CartItem.fromJson(Map<String, dynamic> json) => CartItem(
         product: Product.fromJson(json['product'] as Map<String, dynamic>),
-        quantity: json['quantity'] as int? ?? 1,
+        quantity: (json['quantity'] as num?)?.toInt() ?? 1,
         customPrice: (json['customPrice'] as num?)?.toDouble(),
         customNotes: json['customNotes'] as String?,
         customOptions: json['customOptions'] as Map<String, dynamic>?,

@@ -17,36 +17,47 @@ class CategoriesNotifier extends StateNotifier<List<String>> {
 
   CategoriesNotifier(this.ref) : super(LocalStorageService.loadCategories());
 
-  void _persist() {
-    LocalStorageService.saveCategories(state);
+  Future<bool> _persistWithRollback(List<String> previousState) async {
+    final ok = await LocalStorageService.saveCategories(state);
+    if (!ok) {
+      state = previousState;
+    }
+    return ok;
   }
 
-  void addCategory(String category) {
+  Future<bool> addCategory(String category) async {
     final trimmed = category.trim();
     if (trimmed.isEmpty ||
         trimmed.toLowerCase() == 'todos' ||
         trimmed.toLowerCase() == 'general') {
-      return;
+      return false;
     }
-    if (!state.any((c) => c.toLowerCase() == trimmed.toLowerCase())) {
-      state = [...state, trimmed];
-      _persist();
+    if (state.any((c) => c.toLowerCase() == trimmed.toLowerCase())) {
+      return true;
     }
+    final prev = state;
+    state = [...state, trimmed];
+    return _persistWithRollback(prev);
   }
 
-  void deleteCategory(String category) {
+  Future<bool> deleteCategory(String category) async {
     final trimmed = category.trim();
     final lower = trimmed.toLowerCase();
+    final prev = state;
     state = state.where((c) => c.toLowerCase() != lower).toList();
-    _persist();
+    final saved = await _persistWithRollback(prev);
+    if (!saved) {
+      return false;
+    }
 
     // Clear category from products that had it
-    ref.read(productsProvider.notifier).clearCategoryFromProducts(trimmed);
+    await ref.read(productsProvider.notifier).clearCategoryFromProducts(trimmed);
 
     // If currently selected category was deleted, switch back to 'Todos'
     if (ref.read(selectedCategoryProvider).toLowerCase() == lower) {
       ref.read(selectedCategoryProvider.notifier).state = 'Todos';
     }
+    return true;
   }
 }
 
@@ -84,29 +95,37 @@ final productsProvider = StateNotifierProvider<ProductsNotifier, List<Product>>(
 class ProductsNotifier extends StateNotifier<List<Product>> {
   ProductsNotifier() : super(LocalStorageService.loadProducts());
 
-  void _persist() {
-    LocalStorageService.saveProducts(state);
+  Future<bool> _persistWithRollback(List<Product> previousState) async {
+    final ok = await LocalStorageService.saveProducts(state);
+    if (!ok) {
+      state = previousState;
+    }
+    return ok;
   }
 
-  void addProduct(Product product) {
+  Future<bool> addProduct(Product product) {
+    final prev = state;
     state = [...state, product];
-    _persist();
+    return _persistWithRollback(prev);
   }
 
-  void updateProduct(Product updated) {
+  Future<bool> updateProduct(Product updated) {
+    final prev = state;
     state = [
       for (final item in state)
         if (item.id == updated.id) updated else item,
     ];
-    _persist();
+    return _persistWithRollback(prev);
   }
 
-  void deleteProduct(String productId) {
+  Future<bool> deleteProduct(String productId) {
+    final prev = state;
     state = state.where((item) => item.id != productId).toList();
-    _persist();
+    return _persistWithRollback(prev);
   }
 
-  void clearCategoryFromProducts(String category) {
+  Future<bool> clearCategoryFromProducts(String category) {
+    final prev = state;
     final lower = category.trim().toLowerCase();
     state = [
       for (final item in state)
@@ -115,18 +134,24 @@ class ProductsNotifier extends StateNotifier<List<Product>> {
         else
           item,
     ];
-    _persist();
+    return _persistWithRollback(prev);
   }
 
-  void adjustStock(String productId, int quantityChange) {
+  Future<bool> adjustStockBatch(Map<String, int> changes) {
+    if (changes.isEmpty) return Future.value(true);
+    final prev = state;
     state = [
       for (final item in state)
-        if (item.id == productId)
-          item.copyWith(stock: (item.stock + quantityChange).clamp(0, 99999))
+        if (changes.containsKey(item.id))
+          item.copyWith(stock: (item.stock + changes[item.id]!).clamp(0, 99999))
         else
           item,
     ];
-    _persist();
+    return _persistWithRollback(prev);
+  }
+
+  Future<bool> adjustStock(String productId, int quantityChange) {
+    return adjustStockBatch({productId: quantityChange});
   }
 }
 
